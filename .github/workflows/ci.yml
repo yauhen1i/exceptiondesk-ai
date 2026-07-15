@@ -45,6 +45,17 @@ jobs:
       - run: npm run build
       - run: npm audit --audit-level=moderate
 
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Azure Bicep
+        uses: azure/cli@v2
+        with:
+          inlineScript: |
+            az bicep build --file infra/azure/foundation.bicep --stdout > /dev/null
+            az bicep build --file infra/azure/apps.bicep --stdout > /dev/null
+
   e2e:
     runs-on: ubuntu-latest
     needs: [backend, frontend]
@@ -70,7 +81,7 @@ jobs:
 
   containers:
     runs-on: ubuntu-latest
-    needs: [backend, frontend, e2e]
+    needs: [backend, frontend, e2e, infrastructure]
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t exceptiondesk-api:test backend

@@ -1,0 +1,133 @@
+name: Deploy Azure
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: exceptiondesk-azure-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AZURE_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Sign in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Provision foundation
+        id: foundation
+        env:
+          DEPLOYER_OBJECT_ID: ${{ secrets.AZURE_PRINCIPAL_OBJECT_ID }}
+          LOCATION: ${{ vars.AZURE_LOCATION }}
+          NAME_PREFIX: ${{ vars.AZURE_NAME_PREFIX }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+          az deployment group create \
+            --name "foundation-${GITHUB_RUN_NUMBER}" \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/azure/foundation.bicep \
+            --parameters \
+              namePrefix="$NAME_PREFIX" \
+              location="$LOCATION" \
+              deployerPrincipalObjectId="$DEPLOYER_OBJECT_ID" \
+            --output none
+          deployment="foundation-${GITHUB_RUN_NUMBER}"
+          echo "registry_name=$(az deployment group show --name "$deployment" --resource-group "$RESOURCE_GROUP" --query properties.outputs.registryName.value --output tsv)" >> "$GITHUB_OUTPUT"
+          echo "environment_name=$(az deployment group show --name "$deployment" --resource-group "$RESOURCE_GROUP" --query properties.outputs.environmentName.value --output tsv)" >> "$GITHUB_OUTPUT"
+          echo "identity_name=$(az deployment group show --name "$deployment" --resource-group "$RESOURCE_GROUP" --query properties.outputs.identityName.value --output tsv)" >> "$GITHUB_OUTPUT"
+          echo "key_vault_name=$(az deployment group show --name "$deployment" --resource-group "$RESOURCE_GROUP" --query properties.outputs.keyVaultName.value --output tsv)" >> "$GITHUB_OUTPUT"
+          echo "storage_link_name=$(az deployment group show --name "$deployment" --resource-group "$RESOURCE_GROUP" --query properties.outputs.storageLinkName.value --output tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Store Nebius key in Key Vault
+        env:
+          KEY_VAULT_NAME: ${{ steps.foundation.outputs.key_vault_name }}
+          NEBIUS_API_KEY: ${{ secrets.NEBIUS_API_KEY }}
+        run: |
+          test -n "$NEBIUS_API_KEY"
+          for attempt in 1 2 3 4 5 6; do
+            if az keyvault secret set \
+              --vault-name "$KEY_VAULT_NAME" \
+              --name nebius-api-key \
+              --value "$NEBIUS_API_KEY" \
+              --output none; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Build and push immutable images
+        env:
+          REGISTRY_NAME: ${{ steps.foundation.outputs.registry_name }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if az acr login --name "$REGISTRY_NAME"; then
+              break
+            fi
+            if [ "$attempt" = 6 ]; then
+              exit 1
+            fi
+            sleep 10
+          done
+          registry_server="${REGISTRY_NAME}.azurecr.io"
+          docker build --tag "$registry_server/exceptiondesk-api:${GITHUB_SHA}" backend
+          docker build --tag "$registry_server/exceptiondesk-web:${GITHUB_SHA}" frontend
+          docker push "$registry_server/exceptiondesk-api:${GITHUB_SHA}"
+          docker push "$registry_server/exceptiondesk-web:${GITHUB_SHA}"
+
+      - name: Deploy Container Apps
+        id: apps
+        env:
+          ENVIRONMENT_NAME: ${{ steps.foundation.outputs.environment_name }}
+          IDENTITY_NAME: ${{ steps.foundation.outputs.identity_name }}
+          KEY_VAULT_NAME: ${{ steps.foundation.outputs.key_vault_name }}
+          LOCATION: ${{ vars.AZURE_LOCATION }}
+          NAME_PREFIX: ${{ vars.AZURE_NAME_PREFIX }}
+          REGISTRY_NAME: ${{ steps.foundation.outputs.registry_name }}
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          STORAGE_LINK_NAME: ${{ steps.foundation.outputs.storage_link_name }}
+        run: |
+          az deployment group create \
+            --name "apps-${GITHUB_RUN_NUMBER}" \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/azure/apps.bicep \
+            --parameters \
+              namePrefix="$NAME_PREFIX" \
+              imageTag="$GITHUB_SHA" \
+              location="$LOCATION" \
+              registryName="$REGISTRY_NAME" \
+              environmentName="$ENVIRONMENT_NAME" \
+              identityName="$IDENTITY_NAME" \
+              keyVaultName="$KEY_VAULT_NAME" \
+              storageLinkName="$STORAGE_LINK_NAME" \
+            --output none
+          echo "frontend_url=$(az deployment group show --name "apps-${GITHUB_RUN_NUMBER}" --resource-group "$RESOURCE_GROUP" --query properties.outputs.frontendUrl.value --output tsv)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test deployed revision
+        env:
+          FRONTEND_URL: ${{ steps.apps.outputs.frontend_url }}
+        run: |
+          curl --fail --show-error --silent --retry 8 --retry-all-errors --retry-delay 10 "$FRONTEND_URL/healthz"
+          curl --fail --show-error --silent --retry 8 --retry-all-errors --retry-delay 10 "$FRONTEND_URL/api/cases" > /dev/null

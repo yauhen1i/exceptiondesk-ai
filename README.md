@@ -32,7 +32,8 @@ cannot be overwritten or silently reopened.
 - Nebius Token Factory via its OpenAI-compatible API
 - SQLite for the portable demo repository
 - Prometheus and Grafana
-- Docker Compose and GitHub Actions
+- Docker Compose and GitHub Actions with Playwright and dependency-security gates
+- Azure Container Apps, ACR, Key Vault, Azure Files, Log Analytics, and Bicep
 
 ## Local development
 
@@ -83,6 +84,18 @@ docker compose up --build
 The default local Grafana login is `admin` / `exceptiondesk`. Set `GRAFANA_ADMIN_PASSWORD` before
 running anything beyond a local demo.
 
+## Azure deployment
+
+The account-safe Azure release path is disabled by default. Once explicitly enabled, GitHub Actions
+uses OIDC to provision Bicep infrastructure, stores the Nebius key in Key Vault, publishes
+commit-SHA-tagged images to ACR, deploys a public frontend and private backend to Container Apps,
+and smoke-tests the live revision. Azure Files persists the demo database and Log Analytics receives
+runtime logs.
+
+See [infra/azure/README.md](infra/azure/README.md) for the architecture, required GitHub environment
+configuration, cost warning, and teardown procedure. Pushing this repository alone does not create
+resources or incur Azure charges.
+
 ## Tests and evaluation
 
 ```bash
@@ -119,6 +132,7 @@ escalation, audit persistence, operations metrics, and the evaluation screen tog
 - Environment-only secrets
 - Python and npm dependency vulnerability audits
 - Non-root backend container
+- OIDC-based Azure deployment with managed identities and Key Vault references
 
 See [SECURITY.md](SECURITY.md) for the threat model and the controls still required before any real
 enterprise deployment.
@@ -139,5 +153,5 @@ enterprise deployment.
 
 - Add an optional read-only SAP S/4HANA OData adapter.
 - Replace demo identity with OIDC and role-based authorization.
-- Add PostgreSQL and an externally immutable audit sink.
-- Deploy the containers to a managed cloud runtime with a secrets manager.
+- Replace SQLite/Azure Files with PostgreSQL and an externally immutable audit sink.
+- Add private Azure networking, alert routing, and application-level SSO before real data use.

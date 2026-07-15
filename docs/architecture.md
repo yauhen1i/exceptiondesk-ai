@@ -48,6 +48,9 @@ sequenceDiagram
   open-case gauge.
 - **GitHub Actions:** lint, unit and Playwright tests, 85% coverage gate, golden evaluation,
   dependency audits, TypeScript build, and container builds.
+- **Azure reference:** Bicep-provisioned Container Apps, ACR, Key Vault, managed identity, Azure
+  Files, and Log Analytics with an OIDC release pipeline that remains disabled until explicitly
+  configured.
 
 ## SAP-adjacent extension seam
 

@@ -16,7 +16,8 @@ production ERP system.
 - Provider errors fall back to a deterministic explanation instead of bypassing controls.
 - Request-size limits, rate limiting, explicit CORS, security headers, schema validation, and
   non-root containers reduce the exposed application surface.
-- Secrets are loaded only from environment variables. `.env` is ignored by Git.
+- Local secrets are loaded only from ignored environment files. The optional Azure deployment
+  references a Key Vault secret through managed identity; GitHub authenticates to Azure with OIDC.
 
 ## Threats covered by tests and design
 
@@ -29,7 +30,7 @@ production ERP system.
 | Missing goods receipt | Three-way match places the invoice on hold |
 | Provider outage or malformed output | Strict JSON parsing with deterministic fallback |
 | Oversized or repeated requests | Body-size middleware and per-client rate limiting |
-| Secret leakage | Environment-only configuration, `.gitignore`, and CI without credentials |
+| Secret leakage | Ignored local environment, Key Vault references, managed identity, and OIDC |
 | Vulnerable dependencies | npm and Python package audits run locally and in CI |
 
 ## Before a real deployment
@@ -38,6 +39,9 @@ Add organizational identity (OIDC), role-based authorization, encrypted managed 
 secrets manager, retention controls, immutable external audit storage, supplier-data privacy review,
 and penetration testing. Replace the demo SQLite repository with a managed database. Do not enable
 ERP write operations without a separate approval and authorization design.
+
+The Azure template demonstrates deployment identity and secret handling, but its public ingress and
+Azure Files-backed demo database are not presented as a complete enterprise security boundary.
 
 ## Reporting
 
