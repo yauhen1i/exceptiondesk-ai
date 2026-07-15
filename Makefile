@@ -1,4 +1,4 @@
-.PHONY: dev backend frontend test e2e evaluate audit build
+.PHONY: dev backend frontend test e2e evaluate performance audit build
 
 dev:
 	@echo "Run 'make backend' and 'make frontend' in separate terminals."
@@ -18,6 +18,9 @@ e2e:
 
 evaluate:
 	cd backend && .venv/bin/python -m app.evaluate
+
+performance:
+	BASE_URL=$${BASE_URL:-http://127.0.0.1:8000} k6 run performance/read-path.js
 
 audit:
 	cd backend && .venv/bin/pip-audit --local

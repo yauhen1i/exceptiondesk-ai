@@ -47,7 +47,7 @@ sequenceDiagram
 - **Prometheus/Grafana:** analysis counts, provider/recommendation labels, latency histogram, and
   open-case gauge.
 - **GitHub Actions:** lint, unit and Playwright tests, 85% coverage gate, golden evaluation,
-  dependency audits, TypeScript build, and container builds.
+  dependency audits, k6 latency budget, TypeScript build, and container builds.
 - **Azure reference:** Bicep-provisioned Container Apps, ACR, Key Vault, managed identity, Azure
   Files, and Log Analytics with an OIDC release pipeline that remains disabled until explicitly
   configured.

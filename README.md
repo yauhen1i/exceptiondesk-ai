@@ -37,7 +37,7 @@ cannot be overwritten or silently reopened.
 
 ## Local development
 
-Prerequisites: Python 3.11+, Node.js 22+, and optionally a Nebius Token Factory project API key.
+Prerequisites: Python 3.11+, Node.js 22+, and optionally Docker, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/), and a Nebius Token Factory project API key.
 
 ```bash
 git clone <your-repository-url>
@@ -102,6 +102,7 @@ resources or incur Azure charges.
 make test
 make e2e
 make evaluate
+make performance  # with the backend running and k6 installed
 make audit
 ```
 
@@ -118,6 +119,11 @@ CI requires a 100% golden-case pass rate and at least 85% backend coverage. Nebi
 not called in CI, so tests remain deterministic and do not consume credentials or credits. A
 Playwright journey proves analysis, policy evidence, critical-control enforcement, human
 escalation, audit persistence, operations metrics, and the evaluation screen together.
+
+CI also runs a k6 read-path budget: fewer than 1% HTTP failures, more than 99% semantic checks, and
+p95 below 250 ms for the case queue and operations endpoints under a short five-user regression
+load. See [docs/runbook.md](docs/runbook.md) for systematic triage, measurement, rollback, and
+maintenance procedures.
 
 ## Security and governance
 
