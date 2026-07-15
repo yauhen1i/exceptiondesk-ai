@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ExceptionDesk
+    orgId: 1
+    folder: ExceptionDesk
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
